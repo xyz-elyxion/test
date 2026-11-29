@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         EDSC Compass → 3D Campus Map
 // @namespace    https://github.com/xyz-elyxion/test
-// @version      2.10.0
+// @version      2.10.1
 // @description  Adds an "Open to map" button beside the room name in Compass (e.g. WA22), opens that room in the EDSC 3D campus map, and paints a loading screen while Compass boots.
 // @author       xyz-elyxion
 // @match        https://edsc-vic.compass.education/*
@@ -34,10 +34,8 @@
  * the location in place as you move between classes, so the button follows the
  * live text and cleans itself up when there is no room on screen.
  *
- * 2.10.0 — the Compass app gets an intro, not just a cover: the field fades up,
- *         the plate rises in, the pin drops, the wordmark tracks out and the
- *         rule draws itself before the plate lifts away. Only edsc-vic itself
- *         plays it; the SSO and Microsoft handoff screens keep the plain plate.
+ * 2.10.1 — the staged intro is undone in full: the boot plate enters plainly
+ *         again on every page it covers, as it did in 2.9.1.
  * 2.9.1 — the sign-in rebrand is undone: Compass's own card sits on the moving
  *         field again, untouched by the script.
  * 2.8.0 — the Compass sign-in page is not covered at all: the animated ink
@@ -290,71 +288,11 @@
       letter-spacing: 0.01em;
       color: #8fa295;
     }
-
-    /* Intro: only the Compass app itself plays this staged reveal. */
-    #${LOADER_ID}.edsc-loader--intro {
-      animation: edsc-intro-field 620ms ease-out both;
-    }
-    #${LOADER_ID}.edsc-loader--intro .edsc-loader__plate {
-      animation: edsc-intro-plate 640ms cubic-bezier(0.16, 0.84, 0.24, 1) 80ms both;
-    }
-    #${LOADER_ID}.edsc-loader--intro .edsc-loader__pin {
-      animation: edsc-intro-pin 680ms cubic-bezier(0.2, 1.45, 0.4, 1) 300ms both;
-    }
-    #${LOADER_ID}.edsc-loader--intro .edsc-loader__word {
-      animation: edsc-intro-word 600ms cubic-bezier(0.22, 0.68, 0.26, 1) 360ms both;
-    }
-    #${LOADER_ID}.edsc-loader--intro .edsc-loader__bar {
-      animation: edsc-intro-rule 560ms cubic-bezier(0.22, 0.68, 0.26, 1) 430ms both;
-    }
-    #${LOADER_ID}.edsc-loader--intro .edsc-loader__hint {
-      animation: edsc-intro-hint 520ms ease-out 620ms both;
-    }
-    #${LOADER_ID}.edsc-loader--intro.is-done {
-      transition-duration: 0.42s;
-    }
-    #${LOADER_ID}.edsc-loader--intro.is-done .edsc-loader__plate {
-      opacity: 0;
-      transform: translateY(-12px) scale(0.985);
-      transition: opacity 0.24s ease, transform 0.36s cubic-bezier(0.4, 0, 1, 1);
-    }
-    @keyframes edsc-intro-field {
-      from { opacity: 0; }
-      to { opacity: 1; }
-    }
-    @keyframes edsc-intro-plate {
-      from { opacity: 0; transform: translateY(16px) scale(0.97); }
-      to { opacity: 1; transform: none; }
-    }
-    @keyframes edsc-intro-pin {
-      0% { opacity: 0; transform: translateY(-16px) scale(0.65); }
-      70% { opacity: 1; }
-      100% { opacity: 1; transform: none; }
-    }
-    @keyframes edsc-intro-word {
-      from { opacity: 0; letter-spacing: 0.44em; }
-      to { opacity: 1; letter-spacing: 0.26em; }
-    }
-    @keyframes edsc-intro-rule {
-      from { opacity: 0; transform: scaleX(0.18); transform-origin: left center; }
-      to { opacity: 1; transform: none; }
-    }
-    @keyframes edsc-intro-hint {
-      from { opacity: 0; transform: translateY(4px); }
-      to { opacity: 1; transform: none; }
-    }
     @media (prefers-reduced-motion: reduce) {
       #${LOADER_ID} { transition: none; }
       #${LOADER_ID} .edsc-loader__bar i { animation: none; width: 100%; opacity: 0.5; }
       #${LOADER_ID}::before,
       #${LOADER_ID}::after { animation: none; }
-      #${LOADER_ID}.edsc-loader--intro,
-      #${LOADER_ID}.edsc-loader--intro .edsc-loader__plate,
-      #${LOADER_ID}.edsc-loader--intro .edsc-loader__pin,
-      #${LOADER_ID}.edsc-loader--intro .edsc-loader__word,
-      #${LOADER_ID}.edsc-loader--intro .edsc-loader__bar,
-      #${LOADER_ID}.edsc-loader--intro .edsc-loader__hint { animation: none; }
-      #${LOADER_ID}.edsc-loader--intro.is-done .edsc-loader__plate { transition: none; }
     }
   `;
 
@@ -428,12 +366,9 @@
     }
 
     const signingIn = microsoft || isSigningIn();
-    // The staged intro belongs to the app itself, not to the sign-in hops.
-    const intro = !signingIn && location.hostname === APP_HOST;
 
     const el = document.createElement('div');
     el.id = LOADER_ID;
-    if (intro) el.className = 'edsc-loader--intro';
     el.setAttribute('role', 'status');
     el.setAttribute('aria-live', 'polite');
     el.setAttribute('aria-label', signingIn ? 'Logging in to Compass' : 'Loading Compass');
