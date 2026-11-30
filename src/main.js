@@ -459,7 +459,8 @@ const edgeMat = new THREE.LineBasicMaterial({ color: 0x16283a, transparent: true
 // building shells that pick up a soft glow once it is dark
 const nightLitMats = [];
 
-function addBuilding(item) {
+function addBuilding(item, index) {
+  item._id = `b${index}`;
   const h = heightFor(item);
   const colour = palette[item.c] || palette.kblock;
   const b = boundsOf(item);
@@ -544,6 +545,7 @@ function addBuilding(item) {
     label.position.set(b.cx, h + 10, b.cz);
     label.userData.cat = item.c;
     labelGroup.add(label);
+    item._label = label;
   }
 }
 
@@ -566,7 +568,8 @@ function doubleBounds(d) {
  * footprint. So it is drawn as a single two-storey volume with a floor line,
  * ground labels at the base and first-floor labels up at the roof.
  */
-function addDouble(d) {
+function addDouble(d, index) {
+  d._id = `d${index}`;
   const b = doubleBounds(d);
   const h = (2 * STOREY + 4) * HEIGHT_SCALE;
   const colour = palette[d.c] || palette.wblock;
@@ -615,6 +618,8 @@ function addDouble(d) {
     c: d.c,
     f: 2,
     rooms: d.rooms,
+    _id: d._id,
+    _d: d,
     d: 'Double-storey building: the rooms marked G are on the ground floor, and the rooms paired with them sit directly above on the same footprint.',
   };
 
@@ -626,14 +631,18 @@ function addDouble(d) {
   item._mesh = mesh;
   item._bounds = b;
   item._height = h;
+  d._mesh = mesh;
+  d._height = h;
 
   buildingGroup.add(group);
   categoryCounts[d.c] = (categoryCounts[d.c] || 0) + 1;
 
-  d.rooms.forEach((room) => {
+  d.rooms.forEach((room, j) => {
     const [rx, rz, rw, rd] = room.r;
     const label = makeLabel(room.n, room.lv ? 'upper' : 'ground', room.lv ? 4 : 3);
     label.title = room.lv ? `${room.n} · first floor` : `${room.n} · ground floor`;
+    room._id = `${d._id}:${j}`;
+    room._label = label;
     label.position.set(rx + rw / 2, room.lv ? h + 8 : 7, rz + rd / 2);
     label.userData.cat = d.c;
     labelGroup.add(label);
@@ -651,7 +660,8 @@ DOUBLES.forEach(addDouble);
 
 /* ------------------------------------------------------- flat surfaces */
 
-function addSurface(s) {
+function addSurface(s, index) {
+  s._id = `s${index}`;
   const b = boundsOf(s);
   const base = palette[s.c] || palette.courtyard;
   const isField = s.n.includes('Sports Field');
@@ -686,6 +696,7 @@ function addSurface(s) {
     label.position.set(b.cx, 8, b.cz);
     label.userData.cat = s.c;
     labelGroup.add(label);
+    s._label = label;
   }
 
   // white court markings
@@ -1010,6 +1021,16 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   if (moved > 6) return;
 
   const mesh = pick(event);
+  if (editing && mesh && openEditor(mesh)) {
+    selection = mesh;
+    outlineBox.setFromObject(mesh);
+    outlineBox.visible = true;
+    outlineBox.material.color.setHex(0xffffff);
+    outlineBox.material.transparent = true;
+    outlineBox.material.opacity = 0.85;
+    info.classList.remove('show');
+    return;
+  }
   if (!mesh) {
     selection = null;
     outlineBox.visible = false;
@@ -1136,6 +1157,485 @@ function focusLocation(rawName) {
   return true;
 }
 
+/* ------------------------------------------------------------ corrections */
+
+/*
+ * Fix mode lets anyone correct the map without touching the source. Click a
+ * room, building or courtyard, change its wording (or which floor of a "G"
+ * portable a room sits on), and the model, the labels and the info plate all
+ * follow. Corrections are kept in this browser and can be copied out as a
+ * block — or as a link — to be folded into src/data.js.
+ */
+
+const CORRECTION_KEY = 'edsc-map-corrections';
+
+const btnEdit = document.getElementById('btn-edit');
+const btnSend = document.getElementById('btn-send');
+const sendCount = document.getElementById('send-count');
+const editorCard = document.getElementById('editor');
+const editorForm = document.getElementById('editor-form');
+const editorKicker = document.getElementById('editor-kicker');
+const editorTitle = document.getElementById('editor-title');
+const editorRooms = document.getElementById('editor-rooms');
+const editorName = document.getElementById('editor-name');
+const editorFloorField = document.getElementById('editor-floor-field');
+const editorFloor = document.getElementById('editor-floor');
+const editorNoteField = document.getElementById('editor-note-field');
+const editorNote = document.getElementById('editor-note');
+const review = document.getElementById('review');
+const reviewList = document.getElementById('review-list');
+const reviewCount = document.getElementById('review-count');
+const reviewPayload = document.getElementById('review-payload');
+
+/** The wording as shipped in src/data.js: every correction is a diff from it. */
+const originals = new Map();
+/** id -> { kind: 'place' | 'room', item, room? } */
+const editableTargets = new Map();
+/** id -> sparse override: { name?, floor?, note? } */
+const corrections = new Map();
+
+BUILDINGS.forEach((b, i) => {
+  const id = `b${i}`;
+  originals.set(id, { name: b.n, note: b.d || '' });
+  editableTargets.set(id, { kind: 'place', item: b });
+});
+
+SURFACES.forEach((s, i) => {
+  const id = `s${i}`;
+  originals.set(id, { name: s.n, note: s.d || '' });
+  editableTargets.set(id, { kind: 'place', item: s });
+});
+
+DOUBLES.forEach((d) => {
+  d.rooms.forEach((room) => {
+    originals.set(room._id, { name: room.n, floor: room.lv });
+    editableTargets.set(room._id, { kind: 'room', item: d, room });
+  });
+});
+
+let editing = false;
+let activeTarget = null;
+
+/** Keep Compass deep links working after a room has been renamed. */
+function relabelLocation(oldName, newName, mesh) {
+  const oldKey = locationKey(oldName);
+  const newKey = locationKey(newName);
+  if (!oldKey || !newKey || oldKey === newKey) return;
+
+  const entry = locationIndex.get(oldKey);
+  if (!entry || (mesh && entry.mesh !== mesh)) return;
+  locationIndex.delete(oldKey);
+  entry.name = newName;
+  if (!locationIndex.has(newKey)) locationIndex.set(newKey, entry);
+}
+
+/** Put a corrected name (and floor) on the label standing on the model. */
+function paintLabel(target, name, floor) {
+  if (target.kind === 'room') {
+    const label = target.room._label;
+    if (!label) return;
+    label.element.textContent = name;
+    label.element.className = floor ? 'lbl upper' : 'lbl ground';
+    label.element.title = floor ? `${name} · first floor` : `${name} · ground floor`;
+    label.position.y = floor ? target.item._height + 8 : 7;
+    return;
+  }
+  if (target.item._label) target.item._label.element.textContent = name;
+}
+
+/** Apply one correction — or put the shipped wording back when there is none. */
+function applyCorrection(id) {
+  const target = editableTargets.get(id);
+  const orig = originals.get(id);
+  if (!target || !orig) return;
+
+  const fix = corrections.get(id) || {};
+  const name = fix.name !== undefined ? fix.name : orig.name;
+  const floor = fix.floor !== undefined ? fix.floor : orig.floor;
+  const note = fix.note !== undefined ? fix.note : orig.note || '';
+
+  if (target.kind === 'room') {
+    const { room } = target;
+    relabelLocation(room.n, name, target.item._mesh);
+    room.n = name;
+    if (floor !== undefined) room.lv = floor;
+  } else {
+    const { item } = target;
+    relabelLocation(item.n, name, item._mesh);
+    item.n = name;
+    item.d = note;
+  }
+
+  paintLabel(target, name, floor);
+}
+
+function applyAllCorrections() {
+  editableTargets.forEach((_, id) => applyCorrection(id));
+  if (selection && selection.userData.item) showInfo(selection);
+}
+
+/** Only the fields that actually differ from the shipped data. */
+function diffFor(id) {
+  const orig = originals.get(id);
+  const fix = corrections.get(id);
+  const diff = {};
+  if (!orig || !fix) return diff;
+  if (fix.name !== undefined && fix.name !== orig.name) diff.name = fix.name;
+  if (fix.floor !== undefined && fix.floor !== orig.floor) diff.floor = fix.floor;
+  if (fix.note !== undefined && fix.note !== (orig.note || '')) diff.note = fix.note;
+  return diff;
+}
+
+function correctionsPayload() {
+  const edits = [];
+  corrections.forEach((_, id) => {
+    const diff = diffFor(id);
+    const orig = originals.get(id);
+    if (!orig || !Object.keys(diff).length) return;
+    edits.push({ id, of: orig.name, ...diff });
+  });
+  return { v: 1, saved: new Date().toISOString(), edits };
+}
+
+function payloadText(data = correctionsPayload()) {
+  const lines = data.edits.map((edit) => {
+    const bits = [];
+    if (edit.name !== undefined) bits.push(`name “${edit.of}” → “${edit.name}”`);
+    if (edit.floor !== undefined) bits.push(edit.floor ? 'first floor' : 'ground floor');
+    if (edit.note !== undefined) bits.push('note changed');
+    return `• ${edit.of} (${edit.id}): ${bits.join(', ')}`;
+  });
+
+  return [
+    `EDSC campus map corrections — ${data.edits.length}`,
+    '',
+    ...lines,
+    '',
+    JSON.stringify(data, null, 2),
+    '',
+  ].join('\n');
+}
+
+function syncCorrectionsBadge() {
+  const count = correctionsPayload().edits.length;
+  if (btnSend && sendCount) {
+    sendCount.textContent = String(count);
+    btnSend.hidden = count === 0;
+  }
+  btnEdit.classList.toggle('has-fixes', count > 0);
+  btnEdit.title = count
+    ? `Fix the map — ${count} correction${count === 1 ? '' : 's'} waiting to send`
+    : 'Correct a room or building name, floor or note';
+  return count;
+}
+
+function saveCorrections() {
+  corrections.forEach((_, id) => {
+    if (!Object.keys(diffFor(id)).length) corrections.delete(id);
+  });
+
+  const data = correctionsPayload();
+  try {
+    if (data.edits.length) localStorage.setItem(CORRECTION_KEY, JSON.stringify(data));
+    else localStorage.removeItem(CORRECTION_KEY);
+  } catch (error) {
+    /* storage can be off (private mode): corrections still work for this visit */
+  }
+  syncCorrectionsBadge();
+}
+
+function loadCorrections(data, announce = false) {
+  if (!data || !Array.isArray(data.edits)) {
+    syncCorrectionsBadge();
+    return 0;
+  }
+
+  let loaded = 0;
+  data.edits.forEach((entry) => {
+    if (!entry || typeof entry.id !== 'string' || !editableTargets.has(entry.id)) return;
+    const fix = {};
+    if (typeof entry.name === 'string' && entry.name.trim()) fix.name = entry.name.trim().slice(0, 48);
+    if (entry.floor === 0 || entry.floor === 1) fix.floor = entry.floor;
+    if (typeof entry.note === 'string') fix.note = entry.note.slice(0, 220);
+    if (!Object.keys(fix).length) return;
+    corrections.set(entry.id, fix);
+    loaded++;
+  });
+
+  applyAllCorrections();
+  saveCorrections();
+
+  if (loaded && announce) {
+    showToast(`${loaded} correction${loaded === 1 ? '' : 's'} loaded from the shared link`);
+    renderReview();
+  }
+  return loaded;
+}
+
+function renderReview() {
+  const data = correctionsPayload();
+  reviewCount.textContent = String(data.edits.length);
+  reviewList.innerHTML = '';
+
+  if (!data.edits.length) {
+    const empty = document.createElement('li');
+    empty.className = 'review-empty';
+    empty.textContent = 'Nothing yet — switch Fix on, then click a room or building.';
+    reviewList.appendChild(empty);
+  }
+
+  data.edits.forEach((edit) => {
+    const bits = [];
+    if (edit.name !== undefined) bits.push(`name → “${edit.name}”`);
+    if (edit.floor !== undefined) bits.push(edit.floor ? 'first floor' : 'ground floor');
+    if (edit.note !== undefined) bits.push('note changed');
+
+    const li = document.createElement('li');
+    const from = document.createElement('b');
+    from.textContent = edit.of;
+    const what = document.createElement('span');
+    what.textContent = bits.join(' · ');
+    li.append(from, what);
+    reviewList.appendChild(li);
+  });
+
+  reviewPayload.textContent = data.edits.length ? payloadText(data) : '';
+  review.hidden = false;
+}
+
+function showTarget(id) {
+  const target = editableTargets.get(id);
+  const orig = originals.get(id);
+  if (!target || !orig) return;
+
+  activeTarget = id;
+  const fix = corrections.get(id) || {};
+  const name = fix.name !== undefined ? fix.name : orig.name;
+  const floor = fix.floor !== undefined ? fix.floor : orig.floor || 0;
+  const note = fix.note !== undefined ? fix.note : orig.note || '';
+
+  editorName.value = name;
+  editorFloorField.hidden = target.kind !== 'room';
+  editorFloor.value = String(floor);
+  editorNoteField.hidden = target.kind !== 'place';
+  editorNote.value = note;
+
+  if (target.kind === 'room') {
+    const block = target.item;
+    const cat = CATEGORIES[block.c];
+    editorKicker.textContent = cat ? cat.label : 'Two-storey block';
+    editorTitle.textContent = block.n;
+    editorRooms.hidden = false;
+    editorRooms.innerHTML = '';
+    block.rooms.forEach((room) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'room-chip' + (room._id === id ? ' is-on' : '');
+      chip.textContent = `${room.n} · ${room.lv ? '1F' : 'G'}`;
+      chip.title = room.lv ? `${room.n} · first floor` : `${room.n} · ground floor`;
+      chip.addEventListener('click', () => showTarget(room._id));
+      editorRooms.appendChild(chip);
+    });
+  } else {
+    const cat = CATEGORIES[target.item.c];
+    editorKicker.textContent = cat ? cat.label : 'Campus';
+    editorTitle.textContent = name;
+    editorRooms.hidden = true;
+  }
+
+  editorCard.hidden = false;
+  editorCard.classList.toggle('changed', Boolean(Object.keys(diffFor(id)).length));
+  info.classList.remove('show');
+}
+
+/** A click in Fix mode: open the card for whatever was hit. */
+function openEditor(mesh) {
+  const item = mesh.userData.item;
+  if (!item) return false;
+
+  let id = item._id;
+  if (item.rooms && item._d) {
+    // One volume holds both floors, so start on the ground floor and let the
+    // chips switch rooms.
+    const ground = item._d.rooms.find((room) => room.lv === 0) || item._d.rooms[0];
+    id = ground ? ground._id : id;
+  }
+  if (!id || !editableTargets.has(id)) return false;
+
+  showTarget(id);
+  return true;
+}
+
+function closeEditor() {
+  editorCard.hidden = true;
+  activeTarget = null;
+}
+
+function setEditing(on) {
+  editing = on;
+  btnEdit.classList.toggle('active', on);
+  btnEdit.setAttribute('aria-pressed', String(on));
+  document.body.classList.toggle('editing', on);
+  if (!on) closeEditor();
+  showToast(
+    on
+      ? 'Fix mode — click a room, building or courtyard to correct it'
+      : 'Fix mode off'
+  );
+}
+
+btnEdit.addEventListener('click', () => setEditing(!editing));
+btnSend.addEventListener('click', renderReview);
+
+document.getElementById('editor-close').addEventListener('click', closeEditor);
+
+document.getElementById('editor-revert').addEventListener('click', () => {
+  if (!activeTarget) return;
+  corrections.delete(activeTarget);
+  applyAllCorrections();
+  saveCorrections();
+  showTarget(activeTarget);
+  showToast('Put back the shipped wording');
+});
+
+editorForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!activeTarget) return;
+
+  const target = editableTargets.get(activeTarget);
+  const orig = originals.get(activeTarget);
+  const name = editorName.value.trim().slice(0, 48);
+  if (!target || !orig || !name) {
+    editorName.focus();
+    return;
+  }
+
+  const fix = {};
+  if (name !== orig.name) fix.name = name;
+  if (target.kind === 'room' && Number(editorFloor.value) !== orig.floor) {
+    fix.floor = Number(editorFloor.value);
+  }
+  if (target.kind === 'place' && editorNote.value.trim() !== (orig.note || '').trim()) {
+    fix.note = editorNote.value.trim();
+  }
+
+  if (Object.keys(fix).length) corrections.set(activeTarget, fix);
+  else corrections.delete(activeTarget);
+
+  applyAllCorrections();
+  saveCorrections();
+  showTarget(activeTarget);
+  showToast(
+    Object.keys(fix).length ? 'Correction saved on this device' : 'Back to the shipped wording'
+  );
+});
+
+document.getElementById('review-close').addEventListener('click', () => {
+  review.hidden = true;
+});
+
+document.getElementById('review-clear').addEventListener('click', () => {
+  if (!corrections.size) return;
+  if (!window.confirm('Discard every correction saved on this device?')) return;
+  corrections.clear();
+  applyAllCorrections();
+  saveCorrections();
+  renderReview();
+  showToast('Corrections discarded');
+});
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch (error) {
+    const field = document.createElement('textarea');
+    field.value = text;
+    field.setAttribute('readonly', '');
+    field.style.position = 'fixed';
+    field.style.top = '-1000px';
+    document.body.appendChild(field);
+    field.select();
+    let copied = false;
+    try {
+      copied = document.execCommand('copy');
+    } catch (ignored) {
+      copied = false;
+    }
+    field.remove();
+    return copied;
+  }
+}
+
+function correctionsLink() {
+  return `${location.origin}${location.pathname}#fix=${encodeURIComponent(
+    JSON.stringify(correctionsPayload())
+  )}`;
+}
+
+document.getElementById('review-copy').addEventListener('click', async () => {
+  const data = correctionsPayload();
+  if (!data.edits.length) return showToast('Nothing to send yet');
+  const copied = await copyText(payloadText(data));
+  showToast(copied ? 'Copied — paste it into the chat' : 'Select the block and copy it by hand');
+});
+
+document.getElementById('review-link').addEventListener('click', async () => {
+  const data = correctionsPayload();
+  if (!data.edits.length) return showToast('Nothing to send yet');
+  const copied = await copyText(correctionsLink());
+  showToast(copied ? 'Link copied — it carries the corrections with it' : 'Could not copy the link');
+});
+
+document.getElementById('review-download').addEventListener('click', () => {
+  const data = correctionsPayload();
+  if (!data.edits.length) return showToast('Nothing to send yet');
+
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+  );
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'edsc-map-corrections.json';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Corrections downloaded — attach the file in the chat');
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (!review.hidden) {
+    review.hidden = true;
+    return;
+  }
+  if (!editorCard.hidden) closeEditor();
+});
+
+function storedCorrections() {
+  try {
+    const raw = localStorage.getItem(CORRECTION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function linkedCorrections() {
+  const match = /(?:^#|&)fix=([^&]+)/.exec(location.hash);
+  if (!match) return null;
+  try {
+    return JSON.parse(decodeURIComponent(match[1]));
+  } catch (error) {
+    return null;
+  }
+}
+
+loadCorrections(storedCorrections());
+const linkedData = linkedCorrections();
+if (linkedData) loadCorrections(linkedData, true);
+
 /* ---------------------------------------------------- keyboard navigation */
 
 const keys = new Set();
@@ -1147,6 +1647,8 @@ const MOVE_KEYS = new Set([
 
 window.addEventListener('keydown', (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  // typing a correction is not a request to fly the camera
+  if (event.target instanceof Element && event.target.closest('input, textarea, select')) return;
   if (!MOVE_KEYS.has(event.code)) return;
   event.preventDefault();
   keys.add(event.code);

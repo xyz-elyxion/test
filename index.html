@@ -39,6 +39,35 @@
             <span class="tool-label">Labels</span>
           </button>
 
+          <button
+            id="btn-edit"
+            class="tool"
+            type="button"
+            aria-pressed="false"
+            title="Correct a room or building name, floor or note"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 20h4.2L20 8.2a2.3 2.3 0 0 0-3.2-3.2L4.9 16.8Z" />
+              <path d="m14.6 6.6 3.2 3.2" />
+            </svg>
+            <span class="tool-label">Fix</span>
+          </button>
+
+          <button
+            id="btn-send"
+            class="tool send"
+            type="button"
+            title="Send the corrections saved on this device"
+            hidden
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m4 12 16-8-6.2 16-2.4-6.4Z" />
+              <path d="M11.4 13.6 20 4" />
+            </svg>
+            <span class="tool-label">Send edits</span>
+            <span class="tool-badge" id="send-count">0</span>
+          </button>
+
           <button id="btn-top" class="tool" type="button" title="Look straight down on the campus">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12 2 2.6 6.8 12 11.6l9.4-4.8Z" />
@@ -84,6 +113,53 @@
       </aside>
 
       <div class="info-card" id="info" aria-live="polite"></div>
+
+      <section class="edit-card" id="editor" hidden aria-label="Correct this place">
+        <div class="kicker"><span class="dot"></span><span id="editor-kicker">Campus</span></div>
+        <h3 id="editor-title">Correction</h3>
+        <div class="room-chips" id="editor-rooms" hidden></div>
+        <form id="editor-form" autocomplete="off">
+          <label class="field">
+            <span>Name</span>
+            <input id="editor-name" name="name" type="text" maxlength="48" required />
+          </label>
+          <label class="field" id="editor-floor-field" hidden>
+            <span>Floor</span>
+            <select id="editor-floor">
+              <option value="0">Ground floor (G)</option>
+              <option value="1">First floor, above the G room</option>
+            </select>
+          </label>
+          <label class="field" id="editor-note-field">
+            <span>Note</span>
+            <textarea id="editor-note" rows="3" maxlength="220"></textarea>
+          </label>
+          <div class="edit-actions">
+            <button type="submit" class="primary">Save</button>
+            <button type="button" id="editor-revert">Reset</button>
+            <button type="button" id="editor-close">Close</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="review" id="review" hidden aria-label="Corrections ready to send">
+        <div class="review-head">
+          <h2>Corrections <span id="review-count">0</span></h2>
+          <button id="review-close" class="review-x" type="button" title="Close">×</button>
+        </div>
+        <ul class="review-list" id="review-list"></ul>
+        <p class="review-note">
+          Copy this block into the chat, or download the file and attach it — that is how
+          the corrections get applied to the map.
+        </p>
+        <pre class="review-payload" id="review-payload"></pre>
+        <div class="review-actions">
+          <button id="review-copy" type="button" class="primary">Copy</button>
+          <button id="review-download" type="button">Download</button>
+          <button id="review-link" type="button">Copy link</button>
+          <button id="review-clear" type="button" class="quiet">Discard all</button>
+        </div>
+      </section>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

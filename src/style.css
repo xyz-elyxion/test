@@ -1058,3 +1058,328 @@ body {
     opacity: 0.5;
   }
 }
+
+/* ---------------------------------------------------------- corrections */
+/* Fix mode: a correction card in the same enamel language as a room plate. */
+
+.tool[hidden],
+.edit-card[hidden],
+.review[hidden],
+.field[hidden],
+.room-chips[hidden] {
+  display: none;
+}
+
+.tool.has-fixes {
+  border-color: rgba(226, 83, 58, 0.6);
+}
+
+.tool-badge {
+  min-width: 16px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: var(--signal);
+  color: #fff5ef;
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 600;
+  line-height: 1.6;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.edit-card,
+.review {
+  position: absolute;
+  z-index: 5;
+  right: 18px;
+  bottom: 18px;
+  background: rgba(17, 30, 25, 0.97);
+  border: 1px solid var(--ink-line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--plate-lift), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+.edit-card {
+  width: 318px;
+  max-height: calc(100% - 140px);
+  overflow: auto;
+  padding: 14px 16px 15px;
+}
+
+.edit-card .kicker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mist);
+  font-family: var(--mono);
+  font-size: 9px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.edit-card .dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 1px;
+  background: var(--signal);
+  box-shadow: 0 0 0 3px rgba(238, 242, 233, 0.06);
+}
+
+.edit-card h3 {
+  margin: 10px 0 11px;
+  color: var(--chalk);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+
+.edit-card.changed h3::after {
+  content: 'edited';
+  margin-left: 8px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: rgba(226, 83, 58, 0.18);
+  color: var(--signal-bright);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+
+.room-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 11px;
+}
+
+.room-chip {
+  padding: 4px 7px;
+  border: 1px solid var(--ink-line);
+  border-radius: 2px;
+  background: rgba(238, 242, 233, 0.05);
+  color: var(--chalk-dim);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: border-color 0.14s var(--ease), background 0.14s var(--ease);
+}
+
+.room-chip:hover {
+  border-color: var(--ink-line-strong);
+  background: rgba(238, 242, 233, 0.1);
+}
+
+.room-chip.is-on {
+  border-color: var(--signal);
+  background: rgba(226, 83, 58, 0.16);
+  color: var(--chalk);
+}
+
+.edit-card .field {
+  display: block;
+  margin-bottom: 10px;
+}
+
+.edit-card .field > span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--mist);
+  font-family: var(--mono);
+  font-size: 8.5px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.edit-card input,
+.edit-card select,
+.edit-card textarea {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius-sm);
+  background: rgba(238, 242, 233, 0.05);
+  color: var(--chalk);
+  font-family: var(--font);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.edit-card textarea {
+  min-height: 58px;
+  resize: vertical;
+}
+
+.edit-card input:focus,
+.edit-card select:focus,
+.edit-card textarea:focus {
+  outline: none;
+  border-color: var(--signal);
+  background: rgba(238, 242, 233, 0.09);
+}
+
+.edit-actions,
+.review-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 11px;
+}
+
+.edit-actions button,
+.review-actions button,
+.review-x {
+  padding: 7px 11px;
+  border: 1px solid var(--ink-line-strong);
+  border-radius: var(--radius-sm);
+  background: rgba(238, 242, 233, 0.07);
+  color: var(--chalk);
+  font-family: var(--font);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s var(--ease), border-color 0.14s var(--ease);
+}
+
+.edit-actions button:hover,
+.review-actions button:hover,
+.review-x:hover {
+  background: rgba(238, 242, 233, 0.13);
+  border-color: rgba(238, 242, 233, 0.4);
+}
+
+.edit-actions button.primary,
+.review-actions button.primary {
+  border-color: #c2371f;
+  background: var(--signal);
+  color: #fff5ef;
+}
+
+.edit-actions button.primary:hover,
+.review-actions button.primary:hover {
+  background: var(--signal-bright);
+  border-color: var(--signal-bright);
+}
+
+.review-actions .quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--mist);
+}
+
+.review {
+  width: 390px;
+  max-height: calc(100% - 140px);
+  overflow: auto;
+  padding: 13px 15px 14px;
+}
+
+.review-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.review-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--chalk);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.review-head h2 span {
+  min-width: 18px;
+  padding: 1px 5px;
+  border-radius: 2px;
+  background: var(--signal);
+  color: #fff5ef;
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.review-x {
+  padding: 2px 8px;
+  color: var(--mist);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.review-list {
+  display: grid;
+  gap: 5px;
+  max-height: 132px;
+  margin: 11px 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.review-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--mist);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.review-list b {
+  flex: 0 0 auto;
+  color: var(--chalk);
+  font-weight: 600;
+}
+
+.review-empty {
+  color: var(--mist);
+  font-size: 11.5px;
+}
+
+.review-note {
+  margin: 11px 0 6px;
+  color: var(--mist);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+
+.review-payload {
+  margin: 0;
+  padding: 9px 10px;
+  max-height: 108px;
+  overflow: auto;
+  border: 1px solid var(--ink-line);
+  border-radius: var(--radius-sm);
+  background: rgba(9, 18, 14, 0.6);
+  color: var(--chalk-dim);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 820px) {
+  .edit-card,
+  .review {
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    max-height: calc(100% - 130px);
+  }
+}
