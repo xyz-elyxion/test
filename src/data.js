@@ -32,7 +32,7 @@ export const BUILDINGS = [
   { n: 'Performing Arts Centre', c: 'arts', r: [322, 58, 160, 110], f: 2, h: 40, top: true,
     d: 'Main auditorium and theatre for music, drama and school productions. Seats the whole school for assemblies.' },
   { n: 'Room P01', c: 'arts', r: [320, 168, 162, 56], f: 2 },
-  { n: 'Room P02', c: 'arts', r: [182, 163, 56, 54], f: 1 },
+  { n: 'P02', c: 'arts', r: [182, 163, 56, 54], f: 1 },
 
   // ---------------------------------------------------------------- K Block cluster
   { n: 'K16', c: 'kblock', r: [205, 232, 80, 38], f: 1 },
